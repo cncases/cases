@@ -52,7 +52,6 @@ pub async fn case(State(state): State<AppState>, Path(id): Path<u32>) -> impl In
 pub struct QuerySearch {
     search: Option<String>,
     offset: Option<usize>,
-    export: Option<bool>,
 }
 
 #[derive(Template)]
@@ -66,12 +65,11 @@ pub struct SearchPage {
 struct SearchMeta {
     offset: usize,
     search: String,
-    limit: usize,
     total: usize,
-    export: bool,
 }
 
 async fn search_cases(
+    limit: usize,
     Query(input): Query<QuerySearch>,
     State(state): State<AppState>,
 ) -> (Vec<CaseData>, SearchMeta) {
@@ -81,9 +79,7 @@ async fn search_cases(
         offset = *MAX_RESULTS
     }
     let search = input.search.unwrap_or_default();
-    let export = input.export.unwrap_or_default();
 
-    let limit = if export { *EXPORT_LIMIT } else { 20 };
     let mut ids: IndexSet<u32> = IndexSet::with_capacity(20);
     let mut total = 0;
     if !search.trim().is_empty() {
@@ -114,15 +110,9 @@ async fn search_cases(
         }
 
         let elapsed = now.elapsed().as_secs_f32();
-        if export {
-            info!(
-                "export {search}, total:{total}, offset: {offset}, limit: {limit}, elapsed: {elapsed}s"
-            );
-        } else {
-            info!(
-                "search {search}, total:{total}, offset: {offset}, limit: {limit}, elapsed: {elapsed}s "
-            );
-        }
+        info!(
+            "keywords: {search}, total: {total}, offset: {offset}, limit: {limit}, elapsed: {elapsed}s "
+        );
     }
 
     let mut cases = Vec::with_capacity(ids.len());
@@ -157,78 +147,75 @@ async fn search_cases(
         offset,
         search,
         total,
-        export,
-        limit,
     };
 
     (cases, search_meta)
 }
 
 pub async fn search(query: Query<QuerySearch>, state: State<AppState>) -> impl IntoResponse {
-    let (cases, search_meta) = search_cases(query, state).await;
-
-    // export to csv
-    if search_meta.export {
-        let fname = format!(
-            "{}_{}_{}_{}.csv",
-            search_meta.search, search_meta.total, search_meta.limit, search_meta.offset
-        );
-        let body = Vec::new();
-        let mut wtr = csv::Writer::from_writer(body);
-        wtr.write_record([
-            "id",
-            "url",
-            "case_id",
-            "case_name",
-            "court",
-            "case_type",
-            "procedure",
-            "judgment_date",
-            "public_date",
-            "parties",
-            "cause",
-            "legal_basis",
-            "full_text",
-        ])
-        .unwrap();
-        for case in &cases {
-            wtr.write_record([
-                &case.id.to_string(),
-                &case.doc_id,
-                &case.case_id,
-                &case.case_name,
-                &case.court,
-                &case.case_type,
-                &case.procedure,
-                &case.judgment_date,
-                &case.public_date,
-                &case.parties.trim_matches(',').replace(',', "，"),
-                &case.cause,
-                &case.legal_basis.trim_matches(',').replace(',', "，"),
-                &case.full_text,
-            ])
-            .unwrap();
-        }
-        wtr.flush().unwrap();
-
-        let headers = [
-            (header::CONTENT_TYPE, "text/csv; charset=utf-8"),
-            (
-                header::CONTENT_DISPOSITION,
-                &format!("attachment; filename={fname}"),
-            ),
-        ];
-        return (headers, wtr.into_inner().unwrap()).into_response();
-    }
-
+    let (cases, search_meta) = search_cases(20, query, state).await;
     let body = SearchPage { search_meta, cases };
     into_response(&body)
 }
 
 pub async fn api_search(query: Query<QuerySearch>, state: State<AppState>) -> impl IntoResponse {
-    let (cases, search_meta) = search_cases(query, state).await;
+    let (cases, search_meta) = search_cases(20, query, state).await;
     let search_data = SearchData { search_meta, cases };
     Json(search_data).into_response()
+}
+
+pub async fn export(query: Query<QuerySearch>, state: State<AppState>) -> impl IntoResponse {
+    let (cases, search_meta) = search_cases(*EXPORT_LIMIT, query, state).await;
+    let fname = format!(
+        "{}_{}_{}_{}.csv",
+        search_meta.search, search_meta.total, *EXPORT_LIMIT, search_meta.offset
+    );
+    let body = Vec::new();
+    let mut wtr = csv::Writer::from_writer(body);
+    wtr.write_record([
+        "id",
+        "url",
+        "case_id",
+        "case_name",
+        "court",
+        "case_type",
+        "procedure",
+        "judgment_date",
+        "public_date",
+        "parties",
+        "cause",
+        "legal_basis",
+        "full_text",
+    ])
+    .unwrap();
+    for case in &cases {
+        wtr.write_record([
+            &case.id.to_string(),
+            &case.doc_id,
+            &case.case_id,
+            &case.case_name,
+            &case.court,
+            &case.case_type,
+            &case.procedure,
+            &case.judgment_date,
+            &case.public_date,
+            &case.parties.trim_matches(',').replace(',', "，"),
+            &case.cause,
+            &case.legal_basis.trim_matches(',').replace(',', "，"),
+            &case.full_text,
+        ])
+        .unwrap();
+    }
+    wtr.flush().unwrap();
+
+    let headers = [
+        (header::CONTENT_TYPE, "text/csv; charset=utf-8"),
+        (
+            header::CONTENT_DISPOSITION,
+            &format!("attachment; filename={fname}"),
+        ),
+    ];
+    (headers, wtr.into_inner().unwrap()).into_response()
 }
 
 #[derive(Serialize)]

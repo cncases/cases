@@ -85,7 +85,7 @@ https://docs.rs/tantivy/latest/tantivy/query/struct.QueryParser.html
 
 导出功能：
 最多导出10000条，调整offset参数可获得更多结果，offset=10000，即可获得第10000~20000条结果。如：
-https://caseopen.org/?search=%E6%8B%90%E5%8D%96&offset=10000&search_type=keyword&export=true
+https://caseopen.org/export?search=%E6%8B%90%E5%8D%96&offset=10000&search_type=keyword
 
 -----------------------------
 
