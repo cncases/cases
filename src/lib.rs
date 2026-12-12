@@ -1,6 +1,6 @@
 use bincode::{Decode, Encode};
 pub use config::CONFIG;
-pub use controller::{api_search, case, export, help, search, style};
+pub use controller::{RequestLog, api_search, case, export, health, help, search, style};
 use fjall::{KvSeparationOptions, PartitionCreateOptions, PartitionHandle};
 use scraper::Html;
 use serde::{Deserialize, Serialize};

@@ -1,36 +1,63 @@
-use axum::{Router, extract::Request, http::StatusCode, routing::get};
+use axum::{
+    Router,
+    extract::Request,
+    http::StatusCode,
+    middleware::{self, Next},
+    response::Response,
+    routing::get,
+};
 use cases::{
-    AppState, CONFIG, Tan, api_search, case, export, help, kv_sep_partition_option, search, style,
+    AppState, CONFIG, RequestLog, Tan, api_search, case, export, health, help,
+    kv_sep_partition_option, search, style,
 };
 use fjall::Config;
 
-use std::{net::SocketAddr, sync::Arc, time::Duration};
+use std::{
+    net::SocketAddr,
+    sync::Arc,
+    time::{Duration, Instant},
+};
 use tokio::net::TcpListener;
 use tower::ServiceBuilder;
-use tower_http::{
-    compression::CompressionLayer,
-    timeout::TimeoutLayer,
-    trace::{MakeSpan, TraceLayer},
-};
-use tracing::{Span, info};
+use tower_http::{compression::CompressionLayer, timeout::TimeoutLayer};
+use tracing::info;
 use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
 
 #[cfg(not(target_os = "windows"))]
 #[global_allocator]
 static GLOBAL: tikv_jemallocator::Jemalloc = tikv_jemallocator::Jemalloc;
 
-#[derive(Clone, Copy, Debug)]
-struct PathOnlyMakeSpan;
+async fn access_log(req: Request, next: Next) -> Response {
+    let start = Instant::now();
+    let method = req.method().clone();
+    let path = req.uri().path().to_owned();
+    let version = req.version();
 
-impl<B> MakeSpan<B> for PathOnlyMakeSpan {
-    fn make_span(&mut self, request: &Request<B>) -> Span {
-        tracing::info_span!(
-            "request",
-            method = %request.method(),
-            path = %request.uri().path(),
-            version = ?request.version(),
-        )
+    let res = next.run(req).await;
+
+    let latency = start.elapsed().as_secs_f64() * 1000.0;
+    let status = res.status().as_u16();
+    let head = format!("{{{} {} {:?}}}", method, path, version);
+
+    if let Some(log) = res.extensions().get::<RequestLog>() {
+        info!(
+            status,
+            latency = %format!("{:.2}ms", latency),
+            keywords = %log.keywords,
+            total = log.total,
+            offset = log.offset,
+            limit = log.limit,
+            "{head}",
+        );
+    } else {
+        info!(
+            status,
+            latency = %format!("{:.2}ms", latency),
+            "{head}",
+        );
     }
+
+    res
 }
 
 #[tokio::main]
@@ -53,7 +80,7 @@ async fn main() {
     let app_state = AppState { db, searcher };
 
     let middleware_stack = ServiceBuilder::new()
-        .layer(TraceLayer::new_for_http().make_span_with(PathOnlyMakeSpan))
+        .layer(middleware::from_fn(access_log))
         .layer(CompressionLayer::new())
         .layer(TimeoutLayer::with_status_code(
             StatusCode::REQUEST_TIMEOUT,
@@ -67,6 +94,7 @@ async fn main() {
         .route("/help.txt", get(help))
         .route("/api/search", get(api_search))
         .route("/export", get(export))
+        .route("/health", get(health))
         .layer(middleware_stack)
         .with_state(app_state);
 

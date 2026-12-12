@@ -1,3 +1,4 @@
+use crate::{AppState, CONFIG, Case, remove_html_tags};
 use askama::Template;
 use axum::{
     Json,
@@ -15,12 +16,21 @@ use tantivy::{
     collector::{Count, TopDocs},
     schema::Value,
 };
-use tracing::info;
-
-use crate::{AppState, CONFIG, Case, remove_html_tags};
 
 static EXPORT_LIMIT: LazyLock<usize> = LazyLock::new(|| CONFIG.export_limit.unwrap_or(10000));
 static MAX_RESULTS: LazyLock<usize> = LazyLock::new(|| CONFIG.max_results.unwrap_or(50000));
+
+#[derive(Clone, Debug)]
+pub struct RequestLog {
+    pub keywords: String,
+    pub total: usize,
+    pub offset: usize,
+    pub limit: usize,
+}
+
+pub async fn health() -> &'static str {
+    "OK"
+}
 
 #[derive(Template)]
 #[template(path = "case.html", escape = "none")]
@@ -29,7 +39,6 @@ pub struct CasePage {
 }
 
 pub async fn case(State(state): State<AppState>, Path(id): Path<u32>) -> impl IntoResponse {
-    info!("id: {}", id);
     if let Some(v) = state.db.get(id.to_be_bytes()).unwrap() {
         let (mut case, _): (Case, _) = bincode::decode_from_slice(&v, standard()).unwrap();
         case.parties = case.parties.trim_matches(',').replace(',', "，");
@@ -72,13 +81,13 @@ async fn search_cases(
     limit: usize,
     Query(input): Query<QuerySearch>,
     State(state): State<AppState>,
-) -> (Vec<CaseData>, SearchMeta) {
-    let now = std::time::Instant::now();
+) -> (Vec<CaseData>, SearchMeta, RequestLog) {
     let mut offset = input.offset.unwrap_or_default();
     if offset > *MAX_RESULTS {
         offset = *MAX_RESULTS
     }
     let search = input.search.unwrap_or_default();
+    let log_keywords = search.clone();
 
     let mut ids: IndexSet<u32> = IndexSet::with_capacity(20);
     let mut total = 0;
@@ -108,11 +117,6 @@ async fn search_cases(
                 ids.insert(id as u32);
             }
         }
-
-        let elapsed = now.elapsed().as_secs_f32();
-        info!(
-            "keywords: {search}, total: {total}, offset: {offset}, limit: {limit}, elapsed: {elapsed}s "
-        );
     }
 
     let mut cases = Vec::with_capacity(ids.len());
@@ -149,23 +153,34 @@ async fn search_cases(
         total,
     };
 
-    (cases, search_meta)
+    let log = RequestLog {
+        keywords: log_keywords,
+        total,
+        offset,
+        limit,
+    };
+
+    (cases, search_meta, log)
 }
 
 pub async fn search(query: Query<QuerySearch>, state: State<AppState>) -> impl IntoResponse {
-    let (cases, search_meta) = search_cases(20, query, state).await;
+    let (cases, search_meta, log) = search_cases(20, query, state).await;
     let body = SearchPage { search_meta, cases };
-    into_response(&body)
+    let mut res = into_response(&body);
+    res.extensions_mut().insert(log);
+    res
 }
 
 pub async fn api_search(query: Query<QuerySearch>, state: State<AppState>) -> impl IntoResponse {
-    let (cases, search_meta) = search_cases(20, query, state).await;
+    let (cases, search_meta, log) = search_cases(20, query, state).await;
     let search_data = SearchData { search_meta, cases };
-    Json(search_data).into_response()
+    let mut res = Json(search_data).into_response();
+    res.extensions_mut().insert(log);
+    res
 }
 
 pub async fn export(query: Query<QuerySearch>, state: State<AppState>) -> impl IntoResponse {
-    let (cases, search_meta) = search_cases(*EXPORT_LIMIT, query, state).await;
+    let (cases, search_meta, log) = search_cases(*EXPORT_LIMIT, query, state).await;
     let fname = format!(
         "{}_{}_{}_{}.csv",
         search_meta.search, search_meta.total, *EXPORT_LIMIT, search_meta.offset
@@ -215,7 +230,9 @@ pub async fn export(query: Query<QuerySearch>, state: State<AppState>) -> impl I
             &format!("attachment; filename={fname}"),
         ),
     ];
-    (headers, wtr.into_inner().unwrap()).into_response()
+    let mut res = (headers, wtr.into_inner().unwrap()).into_response();
+    res.extensions_mut().insert(log);
+    res
 }
 
 #[derive(Serialize)]
