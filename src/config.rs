@@ -12,6 +12,7 @@ pub struct Config {
     pub raw_data_path: Option<String>,
     pub export_limit: Option<usize>,
     pub max_results: Option<usize>,
+    pub id_salt: Option<String>,
 }
 
 impl Config {

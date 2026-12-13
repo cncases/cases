@@ -8,6 +8,7 @@ use axum::{
     response::{Html, IntoResponse},
 };
 use bincode::config::standard;
+use harsh::Harsh;
 use indexmap::IndexSet;
 use serde::{Deserialize, Serialize};
 use std::sync::LazyLock;
@@ -19,6 +20,14 @@ use tantivy::{
 
 static EXPORT_LIMIT: LazyLock<usize> = LazyLock::new(|| CONFIG.export_limit.unwrap_or(10000));
 static MAX_RESULTS: LazyLock<usize> = LazyLock::new(|| CONFIG.max_results.unwrap_or(50000));
+static HARSH_IDS: LazyLock<Harsh> = LazyLock::new(|| {
+    let hb = Harsh::builder();
+    if let Some(s) = &CONFIG.id_salt {
+        hb.salt(s.clone()).build().unwrap()
+    } else {
+        hb.build().unwrap()
+    }
+});
 
 #[derive(Clone, Debug)]
 pub struct RequestLog {
@@ -38,8 +47,11 @@ pub struct CasePage {
     case: Case,
 }
 
-pub async fn case(State(state): State<AppState>, Path(id): Path<u32>) -> impl IntoResponse {
-    if let Some(v) = state.db.get(id.to_be_bytes()).unwrap() {
+pub async fn case(State(state): State<AppState>, Path(id): Path<String>) -> impl IntoResponse {
+    if let Ok(mut id) = HARSH_IDS.decode(&id)
+        && let Some(id) = id.pop()
+        && let Some(v) = state.db.get((id as u32).to_be_bytes()).unwrap()
+    {
         let (mut case, _): (Case, _) = bincode::decode_from_slice(&v, standard()).unwrap();
         case.parties = case.parties.trim_matches(',').replace(',', "，");
         case.legal_basis = case.legal_basis.trim_matches(',').replace(',', "，");
@@ -51,10 +63,9 @@ pub async fn case(State(state): State<AppState>, Path(id): Path<u32>) -> impl In
         }
 
         let case = CasePage { case };
-        into_response(&case)
-    } else {
-        (StatusCode::NOT_FOUND, "Not found").into_response()
+        return into_response(&case);
     }
+    (StatusCode::NOT_FOUND, "Not found").into_response()
 }
 
 #[derive(Debug, Deserialize)]
@@ -127,8 +138,9 @@ async fn search_cases(
                 .chars()
                 .take(240)
                 .collect();
+            let sid = HARSH_IDS.encode(&[id as u64]);
             let case_data = CaseData {
-                id,
+                id: sid,
                 preview,
                 doc_id: case.doc_id,
                 case_id: case.case_id,
@@ -234,7 +246,7 @@ pub async fn export(query: Query<QuerySearch>, state: State<AppState>) -> impl I
 
 #[derive(Serialize)]
 pub struct CaseData {
-    id: u32,
+    id: String,
     preview: String,
     doc_id: String,
     case_id: String,
