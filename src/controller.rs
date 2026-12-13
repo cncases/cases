@@ -141,7 +141,6 @@ async fn search_cases(
                 parties: case.parties,
                 cause: case.cause,
                 legal_basis: case.legal_basis,
-                full_text: case.full_text,
             };
             cases.push(case_data);
         }
@@ -200,7 +199,6 @@ pub async fn export(query: Query<QuerySearch>, state: State<AppState>) -> impl I
         "parties",
         "cause",
         "legal_basis",
-        "full_text",
     ])
     .unwrap();
     for case in &cases {
@@ -217,7 +215,6 @@ pub async fn export(query: Query<QuerySearch>, state: State<AppState>) -> impl I
             &case.parties.trim_matches(',').replace(',', "，"),
             &case.cause,
             &case.legal_basis.trim_matches(',').replace(',', "，"),
-            &case.full_text,
         ])
         .unwrap();
     }
@@ -250,7 +247,6 @@ pub struct CaseData {
     parties: String,
     cause: String,
     legal_basis: String,
-    full_text: String,
 }
 
 #[derive(Serialize)]
