@@ -1,4 +1,13 @@
-如果您只需要微量数据（不超过十万条），可以直接发邮件申请，简要标注数据范围和用途，三个工作日内将收到数据。使用时在论文或报告中注明数据来源即可。
+搜索：https://caseopen.org/?q=%E6%8B%90%E5%8D%96&offset=100
+查看全文：https://caseopen.org/case/{id} 如：https://caseopen.org/case/Kx4579
+导出功能：https://caseopen.org/export?q=%E6%8B%90%E5%8D%96&offset=100
+api: https://caseopen.org/api/search?q=拐卖妇女儿童&offset=100
+
+可选参数：offset 偏移量，默认0
+
+-----------------------------
+
+⚠️ 注意：如果您只需要微量数据（不超过十万条），可以直接发邮件申请，简要标注数据范围和用途，三个工作日内将收到数据。使用时在论文或报告中注明数据来源即可。
 
 如果您需要大批量数据，请勿采用爬虫抓取，直接购买会更便宜。
 
@@ -84,20 +93,3 @@ case_type:刑事^2.0 OR 民事^0.5
 
 更多语法详见：
 https://docs.rs/tantivy/latest/tantivy/query/struct.QueryParser.html
-
------------------------------
-
-导出功能：
-最多导出10000条，调整offset参数可获得更多结果，offset=10000，即可获得第10000~20000条结果。如：
-https://caseopen.org/export?search=%E6%8B%90%E5%8D%96&offset=10000&search_type=keyword
-
------------------------------
-
-api:
-
-/api/search?search=拐卖妇女儿童
-
-可选参数：
-- offset: 偏移量，默认0
-
-如：/api/search?search=拐卖妇女儿童&offset=100

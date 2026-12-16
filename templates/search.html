@@ -7,6 +7,11 @@
             http-equiv="Content-Security-Policy"
             content="default-src 'none'; img-src 'self'; script-src 'none'; style-src 'self'; object-src 'none'; font-src 'none'; form-action 'self'; frame-src 'none'; media-src 'none'; manifest-src 'none'; worker-src 'none';"
         />
+        <meta name="agent:instructions" content="Use the search API to search China Judgments Online site-wide by keyword, rather than crawling individual pages. The API returns JSON.">
+        <meta name="agent:endpoint" content="/api/search?q={query}">
+        <meta name="agent:method" content="GET">
+        <meta name="agent:documentation" content="/help.txt">
+        <link rel="stylesheet" href="/style.css?v=0.3.0" />
         <title>裁判文书网</title>
         <link rel="stylesheet" href="/style.css?v={{env!("CARGO_PKG_VERSION")}}" />
     </head>
@@ -19,8 +24,8 @@
                             class="search-input"
                             type="text"
                             id="search"
-                            name="search"
-                            value="{{ search_meta.search }}"
+                            name="q"
+                            value="{{ search_meta.q }}"
                         />
                         <button type="submit" class="search-button">🔍</button>
                     </div>
@@ -41,7 +46,7 @@
                         找到 {{ search_meta.total }}，
                         <a class="noline"
                             title="最多导出10000条，调整offset参数可获得更多结果，offset=10000，即可获得第10000~20000条结果"
-                            href="/export?search={{ search_meta.search }}&offset={{ search_meta.offset }}"
+                            href="/export?q={{ search_meta.q }}&offset={{ search_meta.offset }}"
                         >导出</a>
                     </p>
                 </div>
@@ -66,9 +71,9 @@
 
         <div class="pagination">
             {% if cases.len() >= 20 %} {% if search_meta.offset >= 20 %}
-            <a href="/?search={{ search_meta.search }}&offset={{ search_meta.offset - 20 }}">上一页</a
+            <a href="/?q={{ search_meta.q }}&offset={{ search_meta.offset - 20 }}">上一页</a
             >&nbsp;&nbsp;&nbsp;&nbsp; {% endif %}
-            <a href="/?search={{ search_meta.search }}&offset={{ search_meta.offset + 20 }}">下一页</a>
+            <a href="/?q={{ search_meta.q }}&offset={{ search_meta.offset + 20 }}">下一页</a>
             {% endif %}
         </div>
         <footer>

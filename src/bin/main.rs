@@ -93,6 +93,7 @@ async fn main() {
         .route("/style.css", get(style))
         .route("/help.txt", get(help))
         .route("/api/search", get(api_search))
+        .route("/.well-known/search", get(api_search))
         .route("/export", get(export))
         .route("/health", get(health))
         .layer(middleware_stack)

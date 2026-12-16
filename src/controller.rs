@@ -70,7 +70,7 @@ pub async fn case(State(state): State<AppState>, Path(id): Path<String>) -> impl
 
 #[derive(Debug, Deserialize)]
 pub struct QuerySearch {
-    search: Option<String>,
+    q: Option<String>,
     offset: Option<usize>,
 }
 
@@ -84,7 +84,7 @@ pub struct SearchPage {
 #[derive(Serialize)]
 struct SearchMeta {
     offset: usize,
-    search: String,
+    q: String,
     total: usize,
 }
 
@@ -97,14 +97,14 @@ async fn search_cases(
     if offset > *MAX_RESULTS {
         offset = *MAX_RESULTS
     }
-    let search = input.search.unwrap_or_default();
-    let log_keywords = search.clone();
+    let q = input.q.unwrap_or_default();
+    let log_keywords = q.clone();
 
     let mut ids: IndexSet<u32> = IndexSet::with_capacity(20);
     let mut total = 0;
-    if !search.trim().is_empty() {
-        let search = fast2s::convert(&search);
-        let (query, _) = state.searcher.query_parser.parse_query_lenient(&search);
+    if !q.trim().is_empty() {
+        let q = fast2s::convert(&q);
+        let (query, _) = state.searcher.query_parser.parse_query_lenient(&q);
         let searcher = state.searcher.reader.searcher();
         total = searcher.search(&query, &Count).unwrap();
 
@@ -158,11 +158,7 @@ async fn search_cases(
         }
     }
 
-    let search_meta = SearchMeta {
-        offset,
-        search,
-        total,
-    };
+    let search_meta = SearchMeta { offset, q, total };
 
     let log = RequestLog {
         keywords: log_keywords,
@@ -193,8 +189,8 @@ pub async fn api_search(query: Query<QuerySearch>, state: State<AppState>) -> im
 pub async fn export(query: Query<QuerySearch>, state: State<AppState>) -> impl IntoResponse {
     let (cases, search_meta, log) = search_cases(*EXPORT_LIMIT, query, state).await;
     let fname = format!(
-        "{}_{}_{}_{}.csv",
-        search_meta.search, search_meta.total, *EXPORT_LIMIT, search_meta.offset
+        "{}_{}_{}.csv",
+        search_meta.total, *EXPORT_LIMIT, search_meta.offset
     );
     let body = Vec::new();
     let mut wtr = csv::Writer::from_writer(body);
